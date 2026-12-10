@@ -267,17 +267,23 @@ const log = 'log' as const, files = 'files' as const, shell = 'shell' as const
 
 const engine = (on: Parameters<TestBody>[1], answer: ((e: { tool: string; command?: string }) => object) | null = () => ({ result: {}, text: 'ok' }), cwd = CWD, seed?: { spawns: Spawn[]; log: ToolEvent[] }) => {
   seen = { log: [], files: [], shell: [] }
+  // Seeded keys live here alone, versioned as the engine versions state: update() writes with ifVersion,
+  // and against a version that never moves each write misses and retries, appending its entry again.
+  const version = { spawns: 1, log: 1 }
   if (seed) on('state.get', (_, e, next) => {
     if (seed && e.plugin === 'nextup' && (e.key === 'spawns' || e.key === 'log')) {
-      return { value: { value: seed[e.key], version: 1 } }
+      return { value: { value: seed[e.key], version: version[e.key] } }
     }
     return next(e)
   })
   on('state.set', (_, e, next) => {
+    const w = e as unknown as { plugin: string; key: string; value: never; ifVersion?: number }
     if (seed && e.plugin === 'nextup' && (e.key === 'spawns' || e.key === 'log')) {
+      if (w.ifVersion !== undefined && w.ifVersion !== version[e.key]) return { value: { isSet: false, version: version[e.key] } }
       seed = { ...seed, [e.key]: e.value }
+      if (e.key === 'log') seen.log = w.value
+      return { value: { isSet: true, version: ++version[e.key] } }
     }
-    const w = e as unknown as { plugin: string; key: string; value: never }
     if (w.plugin === 'nextup' && w.key in seen) seen[w.key as keyof Seen] = w.value
     return next(e)
   })
@@ -342,11 +348,14 @@ test('the call result goes back untouched', async ($, on) => {
   expect(out.text).toBe('hi')
 })
 
-// Three tests, not one: 500-odd calls in a single test come close to the 5 s test limit.
+// Three tests, not one: hundreds of calls in a single test come close to the 5 s test limit.
+// The log starts one short of its cap, as a long session's does: 505 real calls took 3 s on an idle
+// machine and ran past the 5 s limit on a busy one (#4). Six real calls still fill it and push the oldest out.
 test('the log is capped, oldest dropped', async ($, on) => {
-  engine(on)
+  const earlier = Array.from({ length: LOG_CAP - 1 }, (_, i) => ev(`read-${i}`, 'Read', 'ok', i * 1000, 5, `r${i}`))
+  engine(on, undefined, CWD, { spawns: [], log: earlier })
   await $.session.start({ cwd: CWD, surface: 'desktop', isInteractive: true })
-  for (let i = 0; i < LOG_CAP + 5; i++) await $.tool.call({ tool: 'Read', file_path: `${CWD}/r${i}` })
+  for (let i = LOG_CAP - 1; i < LOG_CAP + 5; i++) await $.tool.call({ tool: 'Read', file_path: `${CWD}/r${i}` })
   const l = await read($, log)
   expect(l.length).toBe(LOG_CAP)
   expect(l[0]?.summary).toBe('r5')
