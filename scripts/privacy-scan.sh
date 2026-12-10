@@ -14,7 +14,7 @@ scan() { # label, extended regex, optional sed script that removes known fixture
   [[ -z $out ]] || { echo "$1:"; echo "$out"; hit=1; }
 }
 scan 'home path' '(/Users/|/home/|/Volumes/)[A-Za-z0-9._-]+|[Cc]:\\\\Users|~/[Dd]eveloper/|_scratch/' "$fixtures"
-scan 'email' '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+scan 'email' '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' 's#^\.text-rules/text_rules\.py:[0-9]+:AGENT_AUTHOR_EMAILS = \{"noreply@anthropic\.com"\}$##'
 # Private terms that must never appear in public files live outside the repo: the gitignored file
 # .privacy-private-terms (one regex per line) and/or env var NEXTUP_PRIVATE_TERMS (newline-separated).
 terms=${NEXTUP_PRIVATE_TERMS:-}
