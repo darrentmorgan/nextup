@@ -4,8 +4,9 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const script = new URL('../../../scripts/nextup-answer', import.meta.url).pathname
+const script = fileURLToPath(new URL('../../../scripts/nextup-answer', import.meta.url))
 const now = Date.now()
 const row = (id, props, extra = {}) => ({ id, source: 's', thread: 'T', message: 'Pick?', schema: { type: 'object', properties: props }, askedAt: now - 1000, timeoutSec: 1200, status: 'waiting', at: now - 1000, ...extra })
 async function withBoard(asks, fn) {
