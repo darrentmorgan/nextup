@@ -83,7 +83,7 @@ Keep real boards and credentials outside this repository. All supplied examples 
 NEXTUP_TYPES=/path/to/generated/types scripts/check.sh
 ```
 
-The engine generates the types after hot-loading the plugin. Alternatively put them in `~/.cache/nextup/types`. The check type-checks, validates and tests the plugin, including press-handler linting and privacy scanning. `scripts/privacy-scan.sh` also checks board titles when `NEXTUP_DATA` points to a board.
+The engine generates the types after hot-loading the plugin. Alternatively put them in `~/.cache/nextup/types`. Use types written by Claude Code 2.1.323 or newer: the tests mount the band with `AbovePrompt`'s `isCollapsed` prop, which older types do not declare. The check type-checks, validates and tests the plugin, including press-handler linting and privacy scanning. `scripts/privacy-scan.sh` also checks board titles when `NEXTUP_DATA` points to a board.
 
 See [CHANGELOG.md](CHANGELOG.md) for merged-PR history and [docs/SCHEMA.md](docs/SCHEMA.md) for the data contract.
 
