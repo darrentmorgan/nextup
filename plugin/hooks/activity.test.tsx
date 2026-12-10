@@ -265,27 +265,25 @@ let seen: Seen = { log: [], files: [], shell: [] }
 const read = async <K extends keyof Seen>(_: unknown, k: K): Promise<Seen[K]> => seen[k]
 const log = 'log' as const, files = 'files' as const, shell = 'shell' as const
 
-const engine = (on: Parameters<TestBody>[1], answer: ((e: { tool: string; command?: string }) => object) | null = () => ({ result: {}, text: 'ok' }), cwd = CWD, seed?: { spawns: Spawn[]; log: ToolEvent[] }) => {
+type Seed = { spawns?: Spawn[]; log?: ToolEvent[]; shell?: ShellRun[]; files?: FileTouch[] }
+
+const engine = (on: Parameters<TestBody>[1], answer: ((e: { tool: string; command?: string }) => object) | null = () => ({ result: {}, text: 'ok' }), cwd = CWD, seed?: Seed) => {
   seen = { log: [], files: [], shell: [] }
   // Seeded keys live here alone, versioned as the engine versions state: update() writes with ifVersion,
   // and against a version that never moves each write misses and retries, appending its entry again.
-  const version = { spawns: 1, log: 1 }
+  const held = new Map(Object.entries(seed ?? {}).map(([key, value]) => [key, { value: value as unknown, version: 1 }]))
   if (seed) on('state.get', (_, e, next) => {
-    if (seed && e.plugin === 'nextup' && (e.key === 'spawns' || e.key === 'log')) {
-      return { value: { value: seed[e.key], version: version[e.key] } }
-    }
-    return next(e)
+    const h = e.plugin === 'nextup' ? held.get(e.key) : undefined
+    return h ? { value: { value: h.value, version: h.version } } as never : next(e)
   })
   on('state.set', (_, e, next) => {
     const w = e as unknown as { plugin: string; key: string; value: never; ifVersion?: number }
-    if (seed && e.plugin === 'nextup' && (e.key === 'spawns' || e.key === 'log')) {
-      if (w.ifVersion !== undefined && w.ifVersion !== version[e.key]) return { value: { isSet: false, version: version[e.key] } }
-      seed = { ...seed, [e.key]: e.value }
-      if (e.key === 'log') seen.log = w.value
-      return { value: { isSet: true, version: ++version[e.key] } }
-    }
+    const h = w.plugin === 'nextup' ? held.get(w.key) : undefined
+    if (h && w.ifVersion !== undefined && w.ifVersion !== h.version) return { value: { isSet: false, version: h.version } }
     if (w.plugin === 'nextup' && w.key in seen) seen[w.key as keyof Seen] = w.value
-    return next(e)
+    if (!h) return next(e)
+    h.value = w.value
+    return { value: { isSet: true, version: ++h.version } }
   })
   on('command.register', () => ({ value: { command: 'nextup' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -348,12 +346,12 @@ test('the call result goes back untouched', async ($, on) => {
   expect(out.text).toBe('hi')
 })
 
-// Three tests, not one: hundreds of calls in a single test come close to the 5 s test limit.
-// The log starts one short of its cap, as a long session's does: 505 real calls took 3 s on an idle
-// machine and ran past the 5 s limit on a busy one (#4). Six real calls still fill it and push the oldest out.
+// Each list starts one short of its cap, as a long session's does. Reaching the cap with hundreds of real
+// calls took up to 3 s on an idle machine and ran past the 5 s test limit on a busy one (#4, #9).
+// Six real calls still fill the list and push the oldest out.
 test('the log is capped, oldest dropped', async ($, on) => {
   const earlier = Array.from({ length: LOG_CAP - 1 }, (_, i) => ev(`read-${i}`, 'Read', 'ok', i * 1000, 5, `r${i}`))
-  engine(on, undefined, CWD, { spawns: [], log: earlier })
+  engine(on, undefined, CWD, { log: earlier })
   await $.session.start({ cwd: CWD, surface: 'desktop', isInteractive: true })
   for (let i = LOG_CAP - 1; i < LOG_CAP + 5; i++) await $.tool.call({ tool: 'Read', file_path: `${CWD}/r${i}` })
   const l = await read($, log)
@@ -363,9 +361,10 @@ test('the log is capped, oldest dropped', async ($, on) => {
 })
 
 test('shell commands are capped, oldest dropped, and long commands cut', async ($, on) => {
-  engine(on)
+  const earlier = Array.from({ length: SHELL_CAP - 1 }, (_, i): ShellRun => ({ id: `bash-${i}`, command: `echo ${i}`, at: i * 1000, status: 'ok', ms: 5 }))
+  engine(on, undefined, CWD, { shell: earlier })
   await $.session.start({ cwd: CWD, surface: 'desktop', isInteractive: true })
-  for (let i = 0; i < SHELL_CAP + 5; i++) await $.tool.call({ tool: 'Bash', command: `echo ${i}` })
+  for (let i = SHELL_CAP - 1; i < SHELL_CAP + 5; i++) await $.tool.call({ tool: 'Bash', command: `echo ${i}` })
   const s = await read($, shell)
   expect(s.length).toBe(SHELL_CAP)
   expect(s[0]?.command).toBe('echo 5')
@@ -374,9 +373,10 @@ test('shell commands are capped, oldest dropped, and long commands cut', async (
 })
 
 test('files touched are capped, oldest dropped', async ($, on) => {
-  engine(on)
+  const earlier = Array.from({ length: FILES_CAP - 1 }, (_, i): FileTouch => ({ path: `f${i}`, count: 1, at: i * 1000, tool: 'Write', edits: [{ at: i * 1000, tool: 'Write' }] }))
+  engine(on, undefined, CWD, { files: earlier })
   await $.session.start({ cwd: CWD, surface: 'desktop', isInteractive: true })
-  for (let i = 0; i < FILES_CAP + 5; i++) await $.tool.call({ tool: 'Write', file_path: `${CWD}/f${i}`, content: '' })
+  for (let i = FILES_CAP - 1; i < FILES_CAP + 5; i++) await $.tool.call({ tool: 'Write', file_path: `${CWD}/f${i}`, content: '' })
   const f = await read($, files)
   expect(f.length).toBe(FILES_CAP)
   expect(f[0]?.path).toBe('f5')
