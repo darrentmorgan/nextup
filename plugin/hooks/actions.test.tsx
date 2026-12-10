@@ -438,7 +438,7 @@ test('Undo clears settling even without a data folder', { options: { dataDir: ''
     return next(e)
   })
   await setup($, on)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', component: 'AbovePrompt', props: { bodyColumns: 80, hasSurvey: false, isWorking: false, maxRows: 10, scroll: PANE.props.scroll, view: {} } })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', component: 'AbovePrompt', props: { bodyColumns: 80, hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, scroll: PANE.props.scroll, view: {} } })
   await ui.press({ key: 'band-undo' })
   expect(settling).toEqual({})
   await ui.unmount()
@@ -901,7 +901,7 @@ test('Done on a Today row, a note and a win is its own button; the title alone d
 })
 
 // The band above the prompt: Done, a way back into the item, Not today.
-const BAND = { plugin: 'nextup', component: 'AbovePrompt', requestId: 'band', props: { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 4 }, view: {} } } as const
+const BAND = { plugin: 'nextup', component: 'AbovePrompt', requestId: 'band', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 4 }, view: {} } } as const
 
 test('band: a Claude Code item gets Go to session between Done and Not today, and it opens that session', OPTS, async ($, on) => {
   const { procs } = await setup($, on, { [`${DIR}/mod-marks.json`]: JSON.stringify({ t1: { done: true, at: 1 } }) })
