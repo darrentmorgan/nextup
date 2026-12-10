@@ -75,10 +75,10 @@ const OPTS = { options: { dataDir: '/board' } }
 const PANE = { plugin: 'nextup', component: 'Pane', requestId: 'nextup', props: { title: 'Next up', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as const
 const BAND = { plugin: 'nextup', component: 'AbovePrompt', props: { bodyColumns: 80, hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 5, scroll: { offset: 0, bodyRows: 5 }, view: {} } } as const
 const DARREN_CORE = [{ name: 'handoff-and-clear', description: 'Hand off', source: 'plugin', plugin: 'darren-core' }]
-async function world($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], threads = [thread()], prs: StagePR[] = [], ledger?: unknown, commands: unknown[] = DARREN_CORE) {
+async function world($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], threads = [thread()], prs: StagePR[] = [], ledger?: unknown, commands: unknown[] = DARREN_CORE, start = NOW) {
   const files: Record<string, string> = { '/board/threads.json': JSON.stringify({ threads, generated: new Date(NOW).toISOString() }), '/board/notes.json': '{"items":[]}' }
   if (ledger !== undefined) files['/board/mod-launches.json'] = typeof ledger === 'string' ? ledger : JSON.stringify(ledger)
-  const clock = mock.clock(on, { now: NOW })
+  const clock = mock.clock(on, { now: start })
   const opened: string[][] = [], copies: string[] = []
   let lockBusy = false
   const writes: string[] = []
@@ -164,11 +164,14 @@ test('Delegate launch without darren-core copies a plain prompt and names no dar
   await ui.unmount()
 })
 
-// A day on the mocked clock runs the 5 s live loop 17,280 times: more waits than one advance resolves, and longer
-// than the default 5 s. The day goes by an hour at a time.
-test('five-per-day cap rereads disk, counts only execution and rolls over at local midnight', { ...OPTS, timeoutMs: 30_000 }, async ($, on) => {
+// The cap is five launches per local day (README). The clock starts ten minutes before local midnight: a whole day of
+// 5 s live-loop ticks and minute redraws outlasted 30 s under a full suite. Checking both sides of midnight pins the
+// rollover to it, which a launch a day later cannot, and tells local from UTC midnight wherever their dates differ.
+test('five-per-day cap rereads disk, counts only execution and rolls over at local midnight', OPTS, async ($, on) => {
   const date = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
-  const w = await world($, on, [thread()], [pr()], { date: date(NOW), count: 4, log: Array.from({ length: 4 }, (_, i) => ({ id: `old-${i}`, skill: 'code-review', at: NOW })) })
+  const late = new Date(2026, 9, 25, 23, 50).getTime()
+  const midnight = new Date(2026, 9, 26).getTime()
+  const w = await world($, on, [thread()], [pr()], { date: date(NOW), count: 4, log: Array.from({ length: 4 }, (_, i) => ({ id: `old-${i}`, skill: 'code-review', at: NOW })) }, DARREN_CORE, late)
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'hero-launch-t1' } as never)
   await w.clock.advance(10_000)
@@ -177,16 +180,19 @@ test('five-per-day cap rereads disk, counts only execution and rolls over at loc
   await ui.press({ key: 'tab-work' } as never)
   expect(await ui.find({ key: 'working-delegated-t1' })).toBeDefined()
   await ui.press({ key: 'tab-focus' } as never)
-  for (let hour = 0; hour < 24; hour++) await w.clock.advance(3600_000)
   await ui.unmount()
   w.files['/board/threads.json'] = JSON.stringify({ threads: [thread('t2')] })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'refresh' } as never)
+  await w.clock.set(midnight - 1)
+  expect(await ui.find({ key: 'hero-launch-t2' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '5 of 5 launches used today' })).toBeDefined()
+  await w.clock.set(midnight)
   await ui.press({ key: 'hero-launch-t2' } as never)
   await w.clock.advance(10_000)
   const saved = JSON.parse(w.files['/board/mod-launches.json']!)
   expect(saved.count).toBe(1)
-  expect(saved.date).toBe(date(NOW + 86400_000))
+  expect(saved.date).toBe(date(midnight))
   expect(saved.log.length).toBe(1)
   expect(w.opened.length).toBe(2)
   await ui.unmount()
