@@ -73,7 +73,7 @@ test('Delegate model exposes only real estimates and board progress, including z
 
 const OPTS = { options: { dataDir: '/board' } }
 const PANE = { plugin: 'nextup', component: 'Pane', requestId: 'nextup', props: { title: 'Next up', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as const
-const BAND = { plugin: 'nextup', component: 'AbovePrompt', props: { bodyColumns: 80, hasSurvey: false, isWorking: false, maxRows: 5, scroll: { offset: 0, bodyRows: 5 }, view: {} } } as const
+const BAND = { plugin: 'nextup', component: 'AbovePrompt', props: { bodyColumns: 80, hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 5, scroll: { offset: 0, bodyRows: 5 }, view: {} } } as const
 const DARREN_CORE = [{ name: 'handoff-and-clear', description: 'Hand off', source: 'plugin', plugin: 'darren-core' }]
 async function world($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], threads = [thread()], prs: StagePR[] = [], ledger?: unknown, commands: unknown[] = DARREN_CORE) {
   const files: Record<string, string> = { '/board/threads.json': JSON.stringify({ threads, generated: new Date(NOW).toISOString() }), '/board/notes.json': '{"items":[]}' }
