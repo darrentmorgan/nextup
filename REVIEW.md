@@ -11,7 +11,7 @@ Next up is a Claude Code plugin: a pane that says what to do next and what waits
 5. **Speaking for the user.** A hook answers, approves, blocks or hangs when it should cancel or step aside, or a launch beats its Undo or cap.
 6. **Broken install or leak.** The plugin fails outside the author's machine, or private data enters this public repo.
 
-Everything else is a Nit at most.
+Any other wrong result, lost data, leak or silent stop in normal use is Important too. The rest is a Nit.
 
 ## Always check
 
@@ -28,7 +28,7 @@ Everything else is a Nit at most.
 - Check day edges: local midnight for wins and launches, 04:00 for the plan. Look for UTC dates and mixed clocks.
 
 **Files other programs write**
-- Before each write to `dataDir`, look for a fresh read and a merge that keeps unknown ids. An unparseable file is never wiped: marks are reported and left alone, and the ask hook moves its file aside. The plan drops closed ids on purpose.
+- Before each write to `dataDir`, look for a fresh read and a merge that keeps unknown ids. An unparseable file must not be wiped: marks refuse to write, and the ask hook moves its file aside. `store.ts`, `nextup-answer` and the plan still write over one (#13), so don't copy them. The plan drops closed ids on purpose.
 - Marks follow `docs/adr/0001-marks-format.md`: newest `at` wins whole, Keep survives, Drop is not Done. A rule change updates `scripts/fixtures/marks-cases.json`.
 - An empty `dataDir` reads and writes no board files.
 
@@ -49,11 +49,11 @@ Everything else is a Nit at most.
 
 - Cite `path:line`, quote the code, and read the caller and callee.
 - Give the trigger and what the person then sees: "ask times out, so the badge stays at 2".
-- Search before saying something is missing. Put what only the live app can show under "Needs an app check".
+- Search before saying something is missing. Put what only the live app can show under "Needs a test run".
 
 ## Do not report
 
-- What `scripts/check.sh` greps for: raw `onPress`, absolute layers, `$.ui.invalidate`, `mod-marks.json` outside `marks.ts`, and a clock read in `marks.ts`. GitHub does not run it, and it skips types and engine tests without engine types, so type and test failures still count, and private data or a secret always does.
+- What `scripts/check.sh` greps for, when the pull request shows it passed. GitHub does not run it, and it skips types and engine tests without engine types. Always report private data, a secret, and a named `onPress` handler that isn't wrapped in `act()` or `view()`, which it misses.
 - Em dashes, which hooks fix, and `.text-rules/`, which is a vendored copy.
 - Style, naming, file length or redesigns.
 - Limits the README already states.
