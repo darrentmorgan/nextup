@@ -28,7 +28,7 @@ Everything else is a Nit at most.
 - Check day edges: local midnight for wins and launches, 04:00 for the plan. Look for UTC dates and mixed clocks.
 
 **Files other programs write**
-- Before each write to `dataDir`, look for a fresh read and a merge that keeps unknown ids. An unparseable file is reported and left alone.
+- Before each write to `dataDir`, look for a fresh read and a merge that keeps unknown ids. An unparseable file is never wiped: marks are reported and left alone, and the ask hook moves its file aside. The plan drops closed ids on purpose.
 - Marks follow `docs/adr/0001-marks-format.md`: newest `at` wins whole, Keep survives, Drop is not Done. A rule change updates `scripts/fixtures/marks-cases.json`.
 - An empty `dataDir` reads and writes no board files.
 
@@ -53,7 +53,7 @@ Everything else is a Nit at most.
 
 ## Do not report
 
-- What `scripts/check.sh` greps for: raw `onPress`, absolute layers, `$.ui.invalidate`, `mod-marks.json` outside `marks.ts`, a clock read in `marks.ts`, and privacy-scan patterns. GitHub does not run it, and it skips types and engine tests without engine types, so type and test failures still count.
+- What `scripts/check.sh` greps for: raw `onPress`, absolute layers, `$.ui.invalidate`, `mod-marks.json` outside `marks.ts`, and a clock read in `marks.ts`. GitHub does not run it, and it skips types and engine tests without engine types, so type and test failures still count, and private data or a secret always does.
 - Em dashes, which hooks fix, and `.text-rules/`, which is a vendored copy.
 - Style, naming, file length or redesigns.
 - Limits the README already states.
